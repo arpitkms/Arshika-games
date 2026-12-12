@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#080d18">
+<title>ARSHIKA RACING — Arcade Speed</title>
+<style>
+:root{color-scheme:dark;--bg:#080d18;--panel:#101a2b;--cyan:#49e6ff;--orange:#ff8b3d;--muted:#91a3bd}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% 0%,#1a2a45 0,#080d18 58%);color:#f5f8ff;font-family:Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
+.shell{width:min(1100px,100%);margin:auto;padding:24px 18px 30px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:18px}.brand{font-weight:950;letter-spacing:.13em;font-size:clamp(18px,3vw,26px)}.brand span{color:var(--cyan)}.tag{color:var(--muted);font-size:11px;letter-spacing:.2em}
+.game-wrap{position:relative;border:1px solid #31435e;border-radius:22px;overflow:hidden;background:#101a2b;box-shadow:0 24px 80px #0009}
+canvas{display:block;width:100%;height:auto;aspect-ratio:16/9;touch-action:none}
+.hud{position:absolute;inset:14px 14px auto;display:flex;justify-content:space-between;pointer-events:none;gap:8px}.stat{background:#08101dcc;border:1px solid #ffffff20;border-radius:12px;padding:8px 12px;backdrop-filter:blur(8px);min-width:75px}.stat small{display:block;color:#9fb0c8;font-size:9px;letter-spacing:.15em}.stat b{font-size:19px;font-variant-numeric:tabular-nums}
+.overlay{position:absolute;inset:0;display:grid;place-items:center;background:linear-gradient(#08101a66,#08101ad9);padding:20px;text-align:center}.overlay.hidden{display:none}.dialog{max-width:460px}.eyebrow{color:var(--cyan);font-size:10px;letter-spacing:.28em;font-weight:800}.dialog h1{font-size:clamp(34px,7vw,64px);line-height:.95;margin:12px 0}.dialog p{color:#c0cde0;line-height:1.6}.primary{border:0;border-radius:999px;padding:14px 28px;background:linear-gradient(100deg,#49e6ff,#6da8ff);color:#06101b;font-weight:950;letter-spacing:.08em;cursor:pointer;box-shadow:0 8px 30px #49e6ff44}.primary:hover{transform:translateY(-2px)}
+.below{display:grid;grid-template-columns:1.2fr 1fr;gap:14px;margin-top:14px}.card{background:#101a2bcc;border:1px solid #263751;border-radius:16px;padding:16px}.card h3{margin:0 0 8px;font-size:12px;letter-spacing:.15em}.card p{margin:0;color:var(--muted);font-size:13px;line-height:1.6}.keys{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.key{border:1px solid #435572;background:#17243a;border-radius:7px;padding:5px 9px;color:#d9e8ff;font-size:11px}
+.mobile-controls{display:none;justify-content:space-between;gap:14px;margin-top:12px}.mobile-controls button{flex:1;padding:15px;border-radius:13px;border:1px solid #49617d;background:#15243a;color:white;font-weight:800;touch-action:none}
+@media(max-width:650px){.shell{padding:14px 10px}.below{grid-template-columns:1fr}.tag{display:none}.hud{inset:8px 8px auto}.stat{padding:5px 8px;min-width:58px}.stat b{font-size:15px}.stat small{font-size:8px}.mobile-controls{display:flex}.game-wrap{border-radius:14px}}
+</style>
+</head>
+<body>
+<main class="shell">
+<header class="top"><div><div class="brand">ARSHIKA <span>RACING</span></div><div class="tag">ARCADE SPEED • BUILT TO PLAY</div></div><div class="tag">SINGLE PLAYER / ENDLESS RUN</div></header>
+<section class="game-wrap" aria-label="Racing game">
+<canvas id="game" width="960" height="540"></canvas>
+<div class="hud"><div class="stat"><small>SCORE</small><b id="score">000000</b></div><div class="stat"><small>SPEED</small><b><span id="speed">0</span><small style="display:inline"> KM/H</small></b></div><div class="stat"><small>DISTANCE</small><b id="distance">0.0</b></div></div>
+<div class="overlay" id="overlay"><div class="dialog"><div class="eyebrow">WELCOME TO THE GRID</div><h1>OWN THE<br>ROAD.</h1><p>Dodge traffic, build speed and chase your best score. The road is yours.</p><button class="primary" id="start">START YOUR ENGINE</button><p style="font-size:11px">← → or A / D to steer · ↑ / W accelerate · SPACE nitro</p></div></div>
+</section>
+<div class="mobile-controls"><button id="left">◀ LEFT</button><button id="boost">⚡ NITRO</button><button id="right">RIGHT ▶</button></div>
+<section class="below"><div class="card"><h3>HOW TO DRIVE</h3><p>Stay on the asphalt, weave through traffic and use nitro on open straights. Every second survived adds to your score.</p><div class="keys"><span class="key">← → STEER</span><span class="key">↑ ACCELERATE</span><span class="key">↓ BRAKE</span><span class="key">SPACE NITRO</span></div></div><div class="card"><h3>RACE OBJECTIVE</h3><p>Beat your personal best. Traffic gets faster as your run continues. One collision ends the run — precision beats panic.</p></div></section>
+</main>
+<script>
+(()=>{
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d'),W=960,H=540;
+const $=id=>document.getElementById(id);
+let running=false,last=0,elapsed=0,distance=0,score=0,speed=0,playerX=0,traffic=[],spawn=0,roadOffset=0,nitro=100,shake=0,best=Number(localStorage.getItem('arshika-racing-best')||0);
+const keys={left:false,right:false,up:false,down:false,boost:false};
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function reset(){elapsed=0;distance=0;score=0;speed=0;playerX=0;traffic=[];spawn=.5;roadOffset=0;nitro=100;shake=0;updateHud()}
+function updateHud(){$('score').textContent=String(Math.floor(score)).padStart(6,'0');$('speed').textContent=Math.round(speed*2.2);$('distance').textContent=(distance/1000).toFixed(1)}
+function road(t){const curve=Math.sin(elapsed*.22)*.13+Math.sin(elapsed*.071)*.18;return W/2+curve*W+(t-.5)*curve*100}
+function polygon(points,color){ctx.fillStyle=color;ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();ctx.fill()}
+function drawCar(x,y,w,h,color,player=false){
+ ctx.save();ctx.translate(x,y);
+ ctx.fillStyle='#0008';ctx.beginPath();ctx.ellipse(0,h*.9,w*.65,h*.18,0,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle='#111827';ctx.fillRect(-w*.56,-h*.1,w*.18,h*.42);ctx.fillRect(w*.38,-h*.1,w*.18,h*.42);
+ const grad=ctx.createLinearGradient(-w/2,0,w/2,0);grad.addColorStop(0,'#111827');grad.addColorStop(.25,color);grad.addColorStop(.7,color);grad.addColorStop(1,'#111827');
+ polygon([[-w*.5,h*.85],[-w*.43,h*.12],[-w*.27,-h*.2],[w*.27,-h*.2],[w*.43,h*.12],[w*.5,h*.85]],grad);
+ polygon([[-w*.29,h*.12],[-w*.2,-h*.13],[w*.2,-h*.13],[w*.29,h*.12]],player?'#8beaff':'#a9c6d8');
+ ctx.fillStyle=player?'#eaffff':'#ffdf9c';ctx.fillRect(-w*.36,h*.58,w*.18,h*.08);ctx.fillRect(w*.18,h*.58,w*.18,h*.08);
+ ctx.fillStyle='#ef4444';ctx.fillRect(-w*.39,h*.76,w*.16,h*.08);ctx.fillRect(w*.23,h*.76,w*.16,h*.08);
+ if(player){ctx.shadowColor='#42dcff';ctx.shadowBlur=18;ctx.strokeStyle='#8ff4ff';ctx.lineWidth=2;ctx.strokeRect(-w*.47,-h*.03,w*.94,h*.92)}
+ ctx.restore();
+}
+function draw(){
+ ctx.clearRect(0,0,W,H);
+ const sky=ctx.createLinearGradient(0,0,0,H);sky.addColorStop(0,'#10213b');sky.addColorStop(.55,'#52677b');sky.addColorStop(1,'#182b31');ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+ // distant skyline and horizon glow
+ ctx.fillStyle='#d7a879';ctx.globalAlpha=.18;ctx.beginPath();ctx.arc(W/2,180,110,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;
+ for(let i=0;i<22;i++){let x=i*49+(i%3)*8,h=35+(i*37%80);ctx.fillStyle=i%2?'#172b3a':'#20374a';ctx.fillRect(x,220-h,28,h)}
+ // ground
+ ctx.fillStyle='#243b35';ctx.fillRect(0,260,W,H-260);
+ const horizon=245;
+ for(let y=0;y<18;y++){let t=y/18,yy=horizon+t*t*(H-horizon),half=90+t*500,c=road(t);ctx.fillStyle=y%2?'#343b43':'#30373f';ctx.fillRect(c-half,yy,half*2,Math.max(2,(t*12)));ctx.fillStyle=y%2?'#dce4e6':'#d04a43';ctx.fillRect(c-half-7,yy,7+t*5,Math.max(2,t*12));ctx.fillRect(c+half,yy,7+t*5,Math.max(2,t*12));
+ if(y%2===0){ctx.fillStyle='#e8edf0';for(let lane=1;lane<3;lane++){let lx=c-half+half*2*lane/3;ctx.fillRect(lx-2,yy,4+t*5,Math.max(3,t*22))}}
+ }
+ // roadside markers
+ for(let i=0;i<12;i++){let t=((i/12+roadOffset*.0008)%1),y=horizon+t*t*(H-horizon),c=road(t),half=90+t*500;for(const s of [-1,1]){let x=c+s*(half+25+t*35);ctx.fillStyle='#d9e6ec';ctx.fillRect(x-3,y-15*t-5,6*t+2,20*t+5);ctx.fillStyle='#ff765e';ctx.fillRect(x-4,y-15*t-5,8*t+3,5*t+2)}}
+ // traffic
+ traffic.forEach(car=>{const t=car.z,scale=.25+t*.95,y=horizon+t*t*(H-horizon),center=road(t),half=90+t*500,x=center+car.lane*half*.56;drawCar(x,y,36*scale,64*scale,car.color)});
+ // player
+ const px=road(.98)+playerX*390;drawCar(px,445,58,100,'#23bde5',true);
+ if(keys.boost&&nitro>0&&running){ctx.globalAlpha=.75;polygon([[px-13,495],[px-6,495],[px-10,535]],'#55eaff');polygon([[px+7,495],[px+14,495],[px+11,535]],'#ffb34d');ctx.globalAlpha=1}
+ if(shake>0){ctx.fillStyle='#ff3444';ctx.globalAlpha=shake*.12;ctx.fillRect(0,0,W,H);ctx.globalAlpha=1}
+}
+function spawnCar(){const lanes=[-.68,0,.68];traffic.push({lane:lanes[Math.floor(Math.random()*3)],z:.02,color:['#ff765e','#f5bd4f','#a78bfa','#e7edf5','#52d6a5'][Math.floor(Math.random()*5)],v:.18+Math.random()*.14})}
+function endGame(){running=false;keys.up=keys.boost=false;best=Math.max(best,Math.floor(score));localStorage.setItem('arshika-racing-best',best);$('overlay').classList.remove('hidden');$('overlay').innerHTML='<div class="dialog"><div class="eyebrow">RACE COMPLETE</div><h1>WIPEOUT.</h1><p>Score <b>'+Math.floor(score).toLocaleString()+'</b> · Distance <b>'+(distance/1000).toFixed(1)+' km</b><br>Personal best <b>'+best.toLocaleString()+'</b></p><button class="primary" id="start">RACE AGAIN</button><p style="font-size:11px">Every run is a new shot at the podium.</p></div>';$('start').onclick=start}
+function start(){reset();running=true;$('overlay').classList.add('hidden');last=performance.now();requestAnimationFrame(loop)}
+function loop(now){if(!running)return;const dt=Math.min((now-last)/1000,.04);last=now;elapsed+=dt;
+ const accelerating=keys.up||true;speed=clamp(speed+(accelerating?dt*42:-dt*55)-(keys.down?dt*100:0),0,190);
+ const boost=keys.boost&&nitro>0;if(boost){speed=clamp(speed+dt*75,0,245);nitro=Math.max(0,nitro-dt*28)}else nitro=Math.min(100,nitro+dt*9);
+ playerX=clamp(playerX+((keys.right?1:0)-(keys.left?1:0))*dt*(1.5+speed/100),-.88,.88);
+ distance+=speed*dt*.7;score+=speed*dt*.8;roadOffset+=speed*dt;
+ spawn-=dt*(.55+speed/230);if(spawn<=0){spawnCar();spawn=Math.max(.34,1.05-speed/320+Math.random()*.35)}
+ traffic.forEach(c=>c.z+=(.12+c.v+speed/700)*dt);traffic=traffic.filter(c=>c.z<1.15);
+ const px=road(.98)+playerX*390;
+ for(const c of traffic){if(c.z>.82&&c.z<1.02){const cx=road(c.z)+c.lane*(90+c.z*500)*.56;if(Math.abs(cx-px)<48){shake=1;draw();endGame();return}}}
+ shake=Math.max(0,shake-dt*2);updateHud();draw();requestAnimationFrame(loop)}
+function bindKey(e,down){const k=e.key.toLowerCase();if(['arrowleft','arrowright','arrowup','arrowdown',' '].includes(k))e.preventDefault();if(k==='arrowleft'||k==='a')keys.left=down;if(k==='arrowright'||k==='d')keys.right=down;if(k==='arrowup'||k==='w')keys.up=down;if(k==='arrowdown'||k==='s')keys.down=down;if(k===' ')keys.boost=down}
+addEventListener('keydown',e=>bindKey(e,true));addEventListener('keyup',e=>bindKey(e,false));addEventListener('blur',()=>Object.keys(keys).forEach(k=>keys[k]=false));
+function hold(id,key){const el=$(id);el.addEventListener('pointerdown',e=>{e.preventDefault();keys[key]=true;el.setPointerCapture(e.pointerId)});['pointerup','pointercancel','lostpointercapture'].forEach(ev=>el.addEventListener(ev,()=>keys[key]=false))}
+hold('left','left');hold('right','right');hold('boost','boost');$('start').onclick=start;
+reset();draw();
+})();
+</script>
+</body></html>
